@@ -1,10 +1,11 @@
-// Data memory (64x32 RAM, combinational read, synchronous posedge write)
-// inputs: clk, we, a, wd    output: rd
+// Data memory (64x32 RAM, combinational read, posedge write, optional preload)
 
-module dmem (
-    input clk, we, 
-    input [31:0] a, 
-    input [31:0] wd, 
+module dmem #(
+    parameter MEMFILE = ""
+) (
+    input clk, we,
+    input [31:0] a,
+    input [31:0] wd,
     output [31:0] rd
 );
 
@@ -14,6 +15,8 @@ module dmem (
     initial begin
         for (i = 0; i < 64; i = i + 1)
             RAM[i] = 32'h00000000;
+        if (MEMFILE != "")
+            $readmemh(MEMFILE, RAM);
     end
 
     assign rd = RAM[a[7:2]];
