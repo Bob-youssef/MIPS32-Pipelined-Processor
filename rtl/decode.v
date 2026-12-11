@@ -1,6 +1,4 @@
-// ID stage + ID/EX pipeline register (control_unit, register_file, sign_extend, PCJumpD)
-// inputs: clk, reset, instrD, PCPlus4D, WriteRegW, WE3, ResultW
-// outputs: RD1E, RD2E, RegWriteE..RegDstE, JumpD, PCJumpD, RtE, RdE, SignImmE, PCPlus4E
+// Milestone 2: ID stage + early branch resolution + 121-bit ID/EX register
 
 module decode (
     input clk,
@@ -10,25 +8,34 @@ module decode (
     input [4:0] WriteRegW,
     input WE3,
     input [31:0] ResultW,
+    input [31:0] ALUOutM,
+    input ForwardAD,
+    input ForwardBD,
+    input FlushE,
 
     output reg [31:0] RD1E,
     output reg [31:0] RD2E,
     output reg RegWriteE,
     output reg MemtoRegE,
     output reg MemWriteE,
-    output reg BranchE,
     output reg [3:0] ALUControlE,
     output reg ALUSrcE,
     output reg RegDstE,
+    output reg MACE,
 
     output JumpD,
     output [31:0] PCJumpD,
+    output BranchD,
+    output PCSrcD,
+    output [31:0] PCBranchD,
+    output [4:0] RsD,
+    output [4:0] RtD,
 
+    output reg [4:0] RsE,
     output reg [4:0] RtE,
     output reg [4:0] RdE,
 
-    output reg [31:0] SignImmE,
-    output reg [31:0] PCPlus4E
+    output reg [31:0] SignImmE
 
 );
 
@@ -39,7 +46,7 @@ wire [5:0] Funct;
 wire RegWriteD;
 wire MemtoRegD;
 wire MemWriteD;
-wire BranchD;
+wire MACD;
 wire [3:0] ALUControlD;
 wire ALUSrcD;
 wire RegDstD;
@@ -48,6 +55,8 @@ wire ZeroExtD;
 
 assign Op = instrD[31:26];
 assign Funct = instrD[5:0];
+assign RsD = instrD[25:21];
+assign RtD = instrD[20:16];
 control_unit control_unit_0 (
     .Op(Op),
     .Funct(Funct),
@@ -59,15 +68,16 @@ control_unit control_unit_0 (
     .ALUSrcD(ALUSrcD),
     .RegDstD(RegDstD),
     .JumpD(JumpD),
-    .ZeroExtD(ZeroExtD)
+    .ZeroExtD(ZeroExtD),
+    .MACD(MACD)
 );
 
 wire [31:0] RD1;
 wire [31:0] RD2;
 register_file register_file_0 (
     .clk(clk),
-    .A1(instrD[25:21]),
-    .A2(instrD[20:16]),
+    .A1(RsD),
+    .A2(RtD),
     .A3(WriteRegW),
     .WD3(ResultW),
     .WE3(WE3),
@@ -86,35 +96,51 @@ wire [25:0] target;
 assign target = instrD[25:0];
 assign PCJumpD = {PCPlus4D[31:28],target,2'b00};
 
+// Forwarding for the ID-stage branch comparator only.
+// The EX operands are still captured from the register file; EX has its own muxes.
+wire [31:0] EqIn1D, EqIn2D;
+wire EqualD;
+mux2 forwardA_D (.d0(RD1), .d1(ALUOutM), .s(ForwardAD), .y(EqIn1D));
+mux2 forwardB_D (.d0(RD2), .d1(ALUOutM), .s(ForwardBD), .y(EqIn2D));
+assign EqualD = (EqIn1D == EqIn2D);
+assign PCSrcD = BranchD & EqualD;
+
+// Branch target = PC + 4 + (sign-extended offset << 2).
+wire [31:0] SignImmShiftD;
+sl2 branch_shift (.a(SignImmD), .y(SignImmShiftD));
+adder branch_add (.a(PCPlus4D), .b(SignImmShiftD), .y(PCBranchD));
+
+// Async reset; synchronous flush inserts a bubble into EX.
+// MACE must clear too, otherwise a flushed MAC could modify ACC.
 always @(posedge clk or posedge reset) begin
-    if(reset) begin
+    if(reset || FlushE) begin
         RegWriteE<=0;
         MemtoRegE<=0;
         MemWriteE<=0;
-        BranchE<=0;
+        MACE<=0;
         ALUControlE<=0;
         ALUSrcE<=0;
         RegDstE<=0;
+        RsE<=0;
         RtE<=0;
         RdE<=0;
         RD1E<=0;
         RD2E<=0;
         SignImmE<=0;
-        PCPlus4E<=0;
     end else begin
         RegWriteE<=RegWriteD;
         MemtoRegE<=MemtoRegD;
         MemWriteE<=MemWriteD;
-        BranchE<=BranchD;
+        MACE<=MACD;
         ALUControlE<=ALUControlD;
         ALUSrcE<=ALUSrcD;
         RegDstE<=RegDstD;
-        RtE<=instrD[20:16];
+        RsE<=RsD;
+        RtE<=RtD;
         RdE<=instrD[15:11];
         RD1E<=RD1;
         RD2E<=RD2;
         SignImmE<=SignImmD;
-        PCPlus4E<=PCPlus4D;
     end
 end
 endmodule

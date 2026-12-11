@@ -9,16 +9,18 @@ module decode_tb;
     reg [31:0] PCPlus4D;
     reg [4:0] WriteRegW;
     reg WE3;
-    reg [31:0] ResultW;
+    reg [31:0] ResultW, ALUOutM;
+    reg ForwardAD, ForwardBD, FlushE;
 
     wire [31:0] RD1E, RD2E;
-    wire RegWriteE, MemtoRegE, MemWriteE, BranchE;
+    wire RegWriteE, MemtoRegE, MemWriteE, MACE;
     wire [3:0] ALUControlE;
     wire ALUSrcE, RegDstE;
-    wire JumpD;
-    wire [31:0] PCJumpD;
-    wire [4:0] RtE, RdE;
-    wire [31:0] SignImmE, PCPlus4E;
+    wire JumpD, BranchD, PCSrcD;
+    wire [31:0] PCJumpD, PCBranchD;
+    wire [4:0] RsD, RtD;
+    wire [4:0] RsE, RtE, RdE;
+    wire [31:0] SignImmE;
 
     integer errors;
 
@@ -31,33 +33,38 @@ module decode_tb;
         .WriteRegW(WriteRegW),
         .WE3(WE3),
         .ResultW(ResultW),
+        .ALUOutM(ALUOutM),
+        .ForwardAD(ForwardAD),
+        .ForwardBD(ForwardBD),
+        .FlushE(FlushE),
 
         .RD1E(RD1E),
         .RD2E(RD2E),
         .RegWriteE(RegWriteE),
         .MemtoRegE(MemtoRegE),
         .MemWriteE(MemWriteE),
-        .BranchE(BranchE),
+        .MACE(MACE),
         .ALUControlE(ALUControlE),
         .ALUSrcE(ALUSrcE),
         .RegDstE(RegDstE),
 
         .JumpD(JumpD),
         .PCJumpD(PCJumpD),
+        .BranchD(BranchD),
+        .PCSrcD(PCSrcD),
+        .PCBranchD(PCBranchD),
+        .RsD(RsD),
+        .RtD(RtD),
+        .RsE(RsE),
 
         .RtE(RtE),
         .RdE(RdE),
-        .SignImmE(SignImmE),
-        .PCPlus4E(PCPlus4E)
+        .SignImmE(SignImmE)
     );
 
     // 10 ns clock period
     always #5 clk = ~clk;
 
-    initial begin
-        #1
-        $readmemh("memory/registers.mem", dut.register_file_0.registers);
-    end
     // Check an output against its expected value
     task check;
         input [31:0] actual;
@@ -106,6 +113,10 @@ module decode_tb;
         WriteRegW = 0;
         WE3 = 0;
         ResultW = 0;
+        ALUOutM = 0;
+        ForwardAD = 0;
+        ForwardBD = 0;
+        FlushE = 0;
         errors = 0;
 
         $display("\n===== DECODE STAGE TESTBENCH =====");
@@ -121,11 +132,10 @@ module decode_tb;
         check(RD1E, 0, "Reset RD1E");
         check(RD2E, 0, "Reset RD2E");
         check(RegWriteE, 0, "Reset RegWriteE");
-        check(BranchE, 0, "Reset BranchE");
-        check(PCPlus4E, 0, "Reset PCPlus4E");
+        check(MACE, 0, "Reset MACE");
+        check(RsE, 0, "Reset RsE");
+        check({MemtoRegE, MemWriteE, ALUControlE, ALUSrcE, RegDstE}, 0, "Reset remaining controls");
 
-        check(dut.register_file_0.registers[8], 32'h23874827, "Preloaded $t0");
-        check(dut.register_file_0.registers[9], 32'h23442344, "Preloaded $t1");
 
         reset = 0;
 
@@ -171,7 +181,10 @@ module decode_tb;
         check(RegDstE, 1, "ADD RegDstE");
         check(ALUSrcE, 0, "ADD ALUSrcE");
         check(ALUControlE, 4'b0010, "ADD ALUControlE");
-        check(PCPlus4E, 32'h00001004, "ADD PCPlus4E");
+        check(RsD, 5'd8, "ADD RsD");
+        check(RtD, 5'd9, "ADD RtD");
+        check(RsE, 5'd8, "ADD RsE");
+        check(MACE, 0, "ADD MACE");
 
         // ------------------------------------
         // TEST 3: ADDI with negative immediate
@@ -235,7 +248,10 @@ module decode_tb;
             32'h00001014
         );
 
-        check(BranchE, 1, "BEQ BranchE");
+        check(BranchD, 1, "BEQ BranchD");
+        check(dut.EqualD, 0, "BEQ unequal registers");
+        check(PCSrcD, 0, "BEQ not taken");
+        check(PCBranchD, 32'h00001004, "BEQ negative target");
         check(RegWriteE, 0, "BEQ RegWriteE");
         check(ALUSrcE, 0, "BEQ ALUSrcE");
         check(ALUControlE, 4'b0110, "BEQ ALUControlE");
@@ -272,6 +288,108 @@ module decode_tb;
         check(PCJumpD, 32'hA00048D0, "Jump Target");
         check(RegWriteE, 0, "Jump RegWriteE");
         check(MemWriteE, 0, "Jump MemWriteE");
+
+        // ------------------------------------
+        // TEST 9: Early branch forwarding (both comparator inputs)
+        // ------------------------------------
+        $display("\nTEST 9: BRANCH FORWARDING");
+        // $t0 = 10, $t1 = 3. Forward 3 to the first comparator input.
+        ForwardAD = 1;
+        ALUOutM = 32'd3;
+        apply_instruction({6'b000100, 5'd8, 5'd9, 16'd3}, 32'h1004);
+        check(dut.EqIn1D, 3, "ForwardAD selects MEM");
+        check(dut.EqIn2D, 3, "Operand B from RF");
+        check(dut.EqualD, 1, "ForwardAD equal");
+        check(PCSrcD, 1, "ForwardAD taken");
+        check(PCBranchD, 32'h1010, "Positive branch target");
+        check(RD1E, 10, "ID/EX RD1 remains raw RF");
+        check(RD2E, 3, "ID/EX RD2 remains raw RF");
+
+        // Forward 10 to the second comparator input.
+        ForwardAD = 0;
+        ForwardBD = 1;
+        ALUOutM = 32'd10;
+        #1;
+        check(dut.EqIn1D, 10, "Operand A from RF");
+        check(dut.EqIn2D, 10, "ForwardBD selects MEM");
+        check(dut.EqualD, 1, "ForwardBD equal");
+        check(PCSrcD, 1, "ForwardBD taken");
+        ALUOutM = 32'd99;
+        #1;
+        check(PCSrcD, 0, "Forwarded operands unequal");
+
+        ForwardAD = 1;
+        #1;
+        check(dut.EqualD, 1, "Both comparator operands forwarded");
+        check(PCSrcD, 1, "Both forwarded taken");
+        ForwardAD = 0;
+        ForwardBD = 0;
+        #1;
+        check(PCSrcD, 0, "Forwarding disabled");
+
+        apply_instruction({6'b000100, 5'd8, 5'd8, 16'd1}, 32'h2004);
+        check(dut.EqualD, 1, "BEQ equal without forwarding");
+        check(PCSrcD, 1, "BEQ taken without forwarding");
+        apply_instruction({6'b000000, 5'd8, 5'd8, 5'd10, 5'd0, 6'b100000}, 32'h2008);
+        check(dut.EqualD, 1, "Nonbranch equal operands");
+        check(PCSrcD, 0, "Nonbranch never selects branch PC");
+
+        // ------------------------------------
+        // TEST 10: MAC decode, both acc modes
+        // ------------------------------------
+        $display("\nTEST 10: MAC DECODE");
+        apply_instruction(32'h71098030, 32'h3004);
+        check(MACE, 1, "MAC MACE");
+        check(RegWriteE, 1, "MAC RegWriteE");
+        check(RegDstE, 1, "MAC RegDstE");
+        check(ALUSrcE, 0, "MAC ALUSrcE");
+        check(MemWriteE, 0, "MAC MemWriteE");
+        check(MemtoRegE, 0, "MAC MemtoRegE");
+        check(RsE, 8, "MAC RsE");
+        check(RtE, 9, "MAC RtE");
+        check(RdE, 16, "MAC RdE");
+        check(RD1E, 10, "MAC RD1E");
+        check(RD2E, 3, "MAC RD2E");
+        check(SignImmE[6], 0, "MAC acc=0");
+        apply_instruction(32'h71098070, 32'h3008);
+        check(MACE, 1, "MAC acc=1 MACE");
+        check(SignImmE[6], 1, "MAC acc=1");
+
+        // ------------------------------------
+        // TEST 11: Flush priority and recovery
+        // ------------------------------------
+        $display("\nTEST 11: FLUSH E");
+        @(negedge clk);
+        #1;
+        FlushE = 1;
+        #1;
+        check(MACE, 1, "FlushE is synchronous");
+        @(posedge clk);
+        #1;
+        check({RegWriteE, MemtoRegE, MemWriteE, ALUControlE,
+               ALUSrcE, RegDstE, MACE}, 0, "Flush all 10 control bits");
+        check({RsE, RtE, RdE}, 0, "Flush all register indices");
+        check(RD1E, 0, "Flush RD1E");
+        check(RD2E, 0, "Flush RD2E");
+        check(SignImmE, 0, "Flush SignImmE");
+        // MAC stays in ID, just as IF/ID would hold it during a stall.
+        @(negedge clk);
+        #1;
+        FlushE = 0;
+        @(posedge clk);
+        #1;
+        check(MACE, 1, "MAC enters EX after stall");
+        check(RegWriteE, 1, "RegWriteE recovers");
+        apply_instruction({6'b001000, 5'd8, 5'd10, 16'd1}, 32'h300C);
+        check(MACE, 0, "MACE clears on next non-MAC");
+
+        // Verify asynchronous reset also clears a previously active MAC.
+        apply_instruction(32'h71098070, 32'h3010);
+        reset = 1;
+        #1;
+        check(MACE, 0, "Async reset clears MACE");
+        check(RegWriteE, 0, "Async reset clears RegWriteE");
+        reset = 0;
 
         // ------------------------------------
         // Final result
