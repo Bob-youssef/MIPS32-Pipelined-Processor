@@ -1,41 +1,56 @@
-// Execute stage (combinational): ALUSrc mux, ALU, RegDst mux and branch target adder.
-// The outputs go to ex_mem.
-// inputs:  RD1E, RD2E, SignImmE, PCPlus4E, RtE, RdE, ALUControlE, ALUSrcE, RegDstE (from decode)
-// outputs: ALUOutE, ZeroE, WriteDataE, WriteRegE, PCBranchE
+// Execute stage: forwarding muxes, ALUSrc mux, ALU and MAC unit in parallel, RegDst mux.
+// The branch adder moved to the ID stage in Milestone 2.
+// inputs:  clk, reset, RD1E, RD2E, SignImmE, RtE, RdE, ALUControlE, ALUSrcE, RegDstE, MACE (from decode),
+//          ForwardAE, ForwardBE (from hazard_unit), ALUOutM, ResultW (forwarded values)
+// outputs: ALUOutE (ALU or MAC result), WriteDataE, WriteRegE
 
 module execute (
-    input [31:0] RD1E, RD2E, SignImmE, PCPlus4E,
+    input clk, reset,
+    input [31:0] RD1E, RD2E, SignImmE,
     input [4:0] RtE, RdE,
     input [3:0] ALUControlE,
-    input ALUSrcE, RegDstE,
+    input ALUSrcE, RegDstE, MACE,
+    input [1:0] ForwardAE, ForwardBE,
+    input [31:0] ALUOutM, ResultW,
     output [31:0] ALUOutE,
-    output ZeroE,
     output [31:0] WriteDataE,
-    output [4:0] WriteRegE,
-    output [31:0] PCBranchE
+    output [4:0] WriteRegE
 );
 
-wire [31:0] SrcAE, SrcBE, SignImmShE;
+wire [31:0] SrcAE, SrcBE, ALUResultE, MACResultE;
 wire [4:0] shamtE;
+wire ZeroE;
+wire AccE;
 
-assign SrcAE = RD1E;
-assign WriteDataE = RD2E;
 assign shamtE = SignImmE[10:6];
+assign AccE = SignImmE[6];
 
-mux2 srcbmux (.d0(RD2E), .d1(SignImmE), .s(ALUSrcE), .y(SrcBE));
+mux3 fwdamux (.d0(RD1E), .d1(ResultW), .d2(ALUOutM), .s(ForwardAE), .y(SrcAE));
+mux3 fwdbmux (.d0(RD2E), .d1(ResultW), .d2(ALUOutM), .s(ForwardBE), .y(WriteDataE));
+
+mux2 srcbmux (.d0(WriteDataE), .d1(SignImmE), .s(ALUSrcE), .y(SrcBE));
 
 alu alu_0 (
     .SrcAE(SrcAE),
     .SrcBE(SrcBE),
     .ALUControlE(ALUControlE),
     .shamtE(shamtE),
-    .ALUOutE(ALUOutE),
+    .ALUOutE(ALUResultE),
     .ZeroE(ZeroE)
 );
 
-mux2 #(5) wrmux (.d0(RtE), .d1(RdE), .s(RegDstE), .y(WriteRegE));
+mac_unit mac_unit_0 (
+    .clk(clk),
+    .reset(reset),
+    .MACE(MACE),
+    .AccE(AccE),
+    .SrcAE(SrcAE),
+    .SrcBE(SrcBE),
+    .MACResult(MACResultE)
+);
 
-sl2 immsh (.a(SignImmE), .y(SignImmShE));
-adder pcadd2 (.a(SignImmShE), .b(PCPlus4E), .y(PCBranchE));
+mux2 macmux (.d0(ALUResultE), .d1(MACResultE), .s(MACE), .y(ALUOutE));
+
+mux2 #(5) wrmux (.d0(RtE), .d1(RdE), .s(RegDstE), .y(WriteRegE));
 
 endmodule
