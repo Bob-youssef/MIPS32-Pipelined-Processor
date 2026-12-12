@@ -7,21 +7,30 @@ add wave -noupdate /decode_tb/PCPlus4D
 add wave -noupdate /decode_tb/WriteRegW
 add wave -noupdate /decode_tb/WE3
 add wave -noupdate /decode_tb/ResultW
-add wave -noupdate /decode_tb/RD1E
-add wave -noupdate /decode_tb/RD2E
+add wave -noupdate -radix hex /decode_tb/ALUOutM
+add wave -noupdate /decode_tb/ForwardAD
+add wave -noupdate /decode_tb/ForwardBD
+add wave -noupdate /decode_tb/FlushE
+add wave -noupdate -radix hex /decode_tb/RD1E
+add wave -noupdate -radix hex /decode_tb/RD2E
 add wave -noupdate /decode_tb/RegWriteE
 add wave -noupdate /decode_tb/MemtoRegE
 add wave -noupdate /decode_tb/MemWriteE
-add wave -noupdate /decode_tb/BranchE
+add wave -noupdate /decode_tb/MACE
 add wave -noupdate /decode_tb/ALUControlE
 add wave -noupdate /decode_tb/ALUSrcE
 add wave -noupdate /decode_tb/RegDstE
 add wave -noupdate /decode_tb/JumpD
-add wave -noupdate /decode_tb/PCJumpD
+add wave -noupdate -radix hex /decode_tb/PCJumpD
+add wave -noupdate /decode_tb/BranchD
+add wave -noupdate /decode_tb/PCSrcD
+add wave -noupdate -radix hex /decode_tb/PCBranchD
+add wave -noupdate /decode_tb/RsD
+add wave -noupdate /decode_tb/RtD
+add wave -noupdate /decode_tb/RsE
 add wave -noupdate /decode_tb/RtE
 add wave -noupdate /decode_tb/RdE
-add wave -noupdate /decode_tb/SignImmE
-add wave -noupdate /decode_tb/PCPlus4E
+add wave -noupdate -radix hex /decode_tb/SignImmE
 add wave -noupdate /decode_tb/errors
 add wave -noupdate /decode_tb/dut/register_file_0/registers
 TreeUpdate [SetDefaultTree]

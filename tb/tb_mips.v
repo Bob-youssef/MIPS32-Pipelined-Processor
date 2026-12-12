@@ -34,6 +34,14 @@ module tb_mips;
 
     mips dut (.clk(clk), .reset(reset));
 
+    // Memory probes so dmem[0] and convolution outputs y[0..4] = dmem[16..20] appear in VCD/waveforms
+    wire [31:0] dmem_0  = `DMEM[0];
+    wire [31:0] dmem_16 = `DMEM[16];
+    wire [31:0] dmem_17 = `DMEM[17];
+    wire [31:0] dmem_18 = `DMEM[18];
+    wire [31:0] dmem_19 = `DMEM[19];
+    wire [31:0] dmem_20 = `DMEM[20];
+
     integer test, errors, i;
     integer cycle, endcycle, stalls, flushes, lastpc;
     integer exp_ic, exp_cycles, exp_stalls, exp_flushes;

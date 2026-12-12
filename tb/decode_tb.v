@@ -69,7 +69,7 @@ module decode_tb;
     task check;
         input [31:0] actual;
         input [31:0] expected;
-        input [255:0] test_name;
+        input [8*40-1:0] test_name;
         begin
             if (actual !== expected) begin
                 $display("FAIL: %0s | Expected=%h, Actual=%h",

@@ -11,6 +11,7 @@ add wave -noupdate /control_unit_tb/ALUSrcD
 add wave -noupdate /control_unit_tb/RegDstD
 add wave -noupdate /control_unit_tb/JumpD
 add wave -noupdate /control_unit_tb/ZeroExtD
+add wave -noupdate /control_unit_tb/MACD
 add wave -noupdate -radix binary /control_unit_tb/actual
 add wave -noupdate -radix binary /control_unit_tb/passed
 add wave -noupdate -radix binary /control_unit_tb/failed

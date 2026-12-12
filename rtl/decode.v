@@ -113,34 +113,48 @@ adder branch_add (.a(PCPlus4D), .b(SignImmShiftD), .y(PCBranchD));
 // Async reset; synchronous flush inserts a bubble into EX.
 // MACE must clear too, otherwise a flushed MAC could modify ACC.
 always @(posedge clk or posedge reset) begin
-    if(reset || FlushE) begin
-        RegWriteE<=0;
-        MemtoRegE<=0;
-        MemWriteE<=0;
-        MACE<=0;
-        ALUControlE<=0;
-        ALUSrcE<=0;
-        RegDstE<=0;
-        RsE<=0;
-        RtE<=0;
-        RdE<=0;
-        RD1E<=0;
-        RD2E<=0;
-        SignImmE<=0;
+    if (reset) begin
+        RegWriteE   <= 1'b0;
+        MemtoRegE   <= 1'b0;
+        MemWriteE   <= 1'b0;
+        MACE        <= 1'b0;
+        ALUControlE <= 4'b0000;
+        ALUSrcE     <= 1'b0;
+        RegDstE     <= 1'b0;
+        RsE         <= 5'd0;
+        RtE         <= 5'd0;
+        RdE         <= 5'd0;
+        RD1E        <= 32'h00000000;
+        RD2E        <= 32'h00000000;
+        SignImmE    <= 32'h00000000;
+    end else if (FlushE) begin
+        RegWriteE   <= 1'b0;
+        MemtoRegE   <= 1'b0;
+        MemWriteE   <= 1'b0;
+        MACE        <= 1'b0;
+        ALUControlE <= 4'b0000;
+        ALUSrcE     <= 1'b0;
+        RegDstE     <= 1'b0;
+        RsE         <= 5'd0;
+        RtE         <= 5'd0;
+        RdE         <= 5'd0;
+        RD1E        <= 32'h00000000;
+        RD2E        <= 32'h00000000;
+        SignImmE    <= 32'h00000000;
     end else begin
-        RegWriteE<=RegWriteD;
-        MemtoRegE<=MemtoRegD;
-        MemWriteE<=MemWriteD;
-        MACE<=MACD;
-        ALUControlE<=ALUControlD;
-        ALUSrcE<=ALUSrcD;
-        RegDstE<=RegDstD;
-        RsE<=RsD;
-        RtE<=RtD;
-        RdE<=instrD[15:11];
-        RD1E<=RD1;
-        RD2E<=RD2;
-        SignImmE<=SignImmD;
+        RegWriteE   <= RegWriteD;
+        MemtoRegE   <= MemtoRegD;
+        MemWriteE   <= MemWriteD;
+        MACE        <= MACD;
+        ALUControlE <= ALUControlD;
+        ALUSrcE     <= ALUSrcD;
+        RegDstE     <= RegDstD;
+        RsE         <= RsD;
+        RtE         <= RtD;
+        RdE         <= instrD[15:11];
+        RD1E        <= RD1;
+        RD2E        <= RD2;
+        SignImmE    <= SignImmD;
     end
 end
 endmodule
